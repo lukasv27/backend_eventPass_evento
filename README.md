@@ -225,3 +225,42 @@ src/main/java/Event_pass/eventos/
 ## Flujo de ramas
 
 `main` contiene la versión estable, `develop` integra los cambios y `feature/*` contiene el trabajo funcional. Las ramas feature se proponen mediante PR hacia `develop`; el PR y su revisión los realiza el equipo.
+
+## Configuración de Docker Swarm
+
+Para automatizar la configuración del clúster se desarrollaron dos scripts de PowerShell, ubicados en la carpeta `scripts/`.
+
+### Nodo Manager
+
+El script `manager.ps1` permite inicializar Docker Swarm, verificar el estado del nodo Manager y visualizar los servicios activos.
+
+Ejecución:
+
+`powershell -ExecutionPolicy Bypass -File .\scripts\manager.ps1`
+
+### Nodo Worker
+
+El script `worker.ps1` permite incorporar un nodo adicional al clúster mediante la dirección IP del Manager y un token de incorporación.
+
+Ejecución desde un segundo nodo:
+
+`powershell -ExecutionPolicy Bypass -File .\scripts\worker.ps1`
+
+### Resultados de las pruebas de carga
+
+Se realizaron pruebas utilizando dos y cinco réplicas del microservicio Eventos.
+
+| Réplicas | Solicitudes | Exitosas | Errores | Tiempo total |
+|---|---|---|---|---|
+| 2 | 10 | 10 | 0 | 1,30 s |
+| 2 | 50 | 50 | 0 | 5,42 s |
+| 5 | 10 | 10 | 0 | 8,83 s |
+| 5 | 50 | 50 | 0 | 5,32 s |
+
+Se obtuvieron 120 respuestas HTTP 200, con una tasa de éxito del 100%.
+
+Las pruebas permiten demostrar el escalamiento horizontal del microservicio. Los tiempos incluyen la creación de procesos de PowerShell.
+
+### Limitaciones
+
+Las pruebas se realizaron en un único nodo Manager utilizando Docker Desktop. La incorporación de un Worker independiente queda pendiente de validación en un entorno multinodo.
