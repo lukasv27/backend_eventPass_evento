@@ -1,0 +1,129 @@
+[1mdiff --git a/README.md b/README.md[m
+[1mindex 3e35d1c..785e897 100644[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@ -225,3 +225,42 @@[m [msrc/main/java/Event_pass/eventos/[m
+ ## Flujo de ramas[m
+ [m
+ `main` contiene la versión estable, `develop` integra los cambios y `feature/*` contiene el trabajo funcional. Las ramas feature se proponen mediante PR hacia `develop`; el PR y su revisión los realiza el equipo.[m
+[32m+[m
+[32m+[m[32m## Configuración de Docker Swarm[m
+[32m+[m
+[32m+[m[32mPara automatizar la configuración del clúster se desarrollaron dos scripts de PowerShell, ubicados en la carpeta `scripts/`.[m
+[32m+[m
+[32m+[m[32m### Nodo Manager[m
+[32m+[m
+[32m+[m[32mEl script `manager.ps1` permite inicializar Docker Swarm, verificar el estado del nodo Manager y visualizar los servicios activos.[m
+[32m+[m
+[32m+[m[32mEjecución:[m
+[32m+[m
+[32m+[m[32m`powershell -ExecutionPolicy Bypass -File .\scripts\manager.ps1`[m
+[32m+[m
+[32m+[m[32m### Nodo Worker[m
+[32m+[m
+[32m+[m[32mEl script `worker.ps1` permite incorporar un nodo adicional al clúster mediante la dirección IP del Manager y un token de incorporación.[m
+[32m+[m
+[32m+[m[32mEjecución desde un segundo nodo:[m
+[32m+[m
+[32m+[m[32m`powershell -ExecutionPolicy Bypass -File .\scripts\worker.ps1`[m
+[32m+[m
+[32m+[m[32m### Resultados de las pruebas de carga[m
+[32m+[m
+[32m+[m[32mSe realizaron pruebas utilizando dos y cinco réplicas del microservicio Eventos.[m
+[32m+[m
+[32m+[m[32m| Réplicas | Solicitudes | Exitosas | Errores | Tiempo total |[m
+[32m+[m[32m|---|---|---|---|---|[m
+[32m+[m[32m| 2 | 10 | 10 | 0 | 1,30 s |[m
+[32m+[m[32m| 2 | 50 | 50 | 0 | 5,42 s |[m
+[32m+[m[32m| 5 | 10 | 10 | 0 | 8,83 s |[m
+[32m+[m[32m| 5 | 50 | 50 | 0 | 5,32 s |[m
+[32m+[m
+[32m+[m[32mSe obtuvieron 120 respuestas HTTP 200, con una tasa de éxito del 100%.[m
+[32m+[m
+[32m+[m[32mLas pruebas permiten demostrar el escalamiento horizontal del microservicio. Los tiempos incluyen la creación de procesos de PowerShell.[m
+[32m+[m
+[32m+[m[32m### Limitaciones[m
+[32m+[m
+[32m+[m[32mLas pruebas se realizaron en un único nodo Manager utilizando Docker Desktop. La incorporación de un Worker independiente queda pendiente de validación en un entorno multinodo.[m
+[1mdiff --git a/scripts/manager.ps1 b/scripts/manager.ps1[m
+[1mnew file mode 100644[m
+[1mindex 0000000..a5e7c92[m
+[1m--- /dev/null[m
+[1m+++ b/scripts/manager.ps1[m
+[36m@@ -0,0 +1,38 @@[m
+[32m+[m[32m# EventPass - Configuracion del nodo Manager[m
+[32m+[m
+[32m+[m[32m$ErrorActionPreference = "Stop"[m
+[32m+[m
+[32m+[m[32mWrite-Host "Configurando Docker Swarm Manager"[m
+[32m+[m
+[32m+[m[32m$estado = docker info --format '{{.Swarm.LocalNodeState}}'[m
+[32m+[m
+[32m+[m[32mif ($LASTEXITCODE -ne 0) {[m
+[32m+[m[32m    throw "Docker no esta disponible."[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mif ($estado -eq "inactive") {[m
+[32m+[m[32m    $ip = Read-Host "Ingrese la IP del Manager"[m
+[32m+[m[32m    docker swarm init --advertise-addr $ip[m
+[32m+[m
+[32m+[m[32m    if ($LASTEXITCODE -ne 0) {[m
+[32m+[m[32m        throw "No se pudo inicializar Swarm."[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+[32m+[m[32melseif ($estado -eq "active") {[m
+[32m+[m[32m    Write-Host "Swarm ya se encuentra activo"[m
+[32m+[m[32m}[m
+[32m+[m[32melse {[m
+[32m+[m[32m    throw "Estado de Swarm no valido."[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m$manager = docker info --format '{{.Swarm.ControlAvailable}}'[m
+[32m+[m
+[32m+[m[32mif ($manager -ne "true") {[m
+[32m+[m[32m    throw "Este nodo no es un Manager."[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mWrite-Host "Nodos del cluster:"[m
+[32m+[m[32mdocker node ls[m
+[32m+[m
+[32m+[m[32mWrite-Host "Servicios disponibles:"[m
+[32m+[m[32mdocker service ls[m
+\ No newline at end of file[m
+[1mdiff --git a/scripts/worker.ps1 b/scripts/worker.ps1[m
+[1mnew file mode 100644[m
+[1mindex 0000000..660ec6e[m
+[1m--- /dev/null[m
+[1m+++ b/scripts/worker.ps1[m
+[36m@@ -0,0 +1,30 @@[m
+[32m+[m[32m# EventPass - Configuracion del nodo Worker[m
+[32m+[m
+[32m+[m[32m$ErrorActionPreference = "Stop"[m
+[32m+[m
+[32m+[m[32mWrite-Host "Configurando Docker Swarm Worker"[m
+[32m+[m
+[32m+[m[32m$estado = docker info --format '{{.Swarm.LocalNodeState}}'[m
+[32m+[m
+[32m+[m[32mif ($LASTEXITCODE -ne 0) {[m
+[32m+[m[32m    throw "Docker no esta disponible."[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mif ($estado -ne "inactive") {[m
+[32m+[m[32m    throw "Este nodo ya pertenece a un Swarm."[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32m$managerIP = Read-Host "Ingrese la IP del Manager"[m
+[32m+[m[32m$token = Read-Host "Ingrese el token Worker"[m
+[32m+[m
+[32m+[m[32mdocker swarm join --token $token "${managerIP}:2377"[m
+[32m+[m
+[32m+[m[32mif ($LASTEXITCODE -ne 0) {[m
+[32m+[m[32m    throw "No se pudo conectar al Manager."[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mWrite-Host "Worker conectado correctamente"[m
+[32m+[m
+[32m+[m[32mdocker info --format '{{.Swarm.LocalNodeState}}'[m
+[32m+[m
+[32m+[m[32mRemove-Variable token[m
+\ No newline at end of file[m
